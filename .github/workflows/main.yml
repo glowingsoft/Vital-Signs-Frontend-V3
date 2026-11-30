@@ -1,0 +1,66 @@
+name: Deploy FE
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.1.0
+
+      - name: Create env file
+        run: |
+          cat > .env.production <<EOF
+          VITE_BASE_URL=${{ vars.VITE_BASE_URL }}
+          VITE_SOCKET_HOST_URL=${{ vars.VITE_SOCKET_HOST_URL }}
+          EOF
+
+      - name: Clean install dependencies
+        run: |
+          rm -rf node_modules package-lock.json
+          npm install --legacy-peer-deps --force
+
+      - name: Build
+        run: npm run build
+        env:
+          ROLLUP_PREFER_JS: 'true'
+
+      - name: Ensure target directory on server
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.HOST }}
+          username: ubuntu
+          key: ${{ secrets.SSH_SECRET_KEY }}
+          script: |
+            sudo mkdir -p /var/www/dist
+            sudo rm -rf /var/www/dist/*  # clean old files
+            sudo chown -R ubuntu:ubuntu /var/www/dist
+
+      - name: Upload dist to server
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ secrets.HOST }}
+          username: ubuntu
+          key: ${{ secrets.SSH_SECRET_KEY }}
+          source: 'dist/*'
+          target: '/var/www/dist'
+          strip_components: 1
+
+      - name: Fix permissions and reload nginx
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.HOST }}
+          username: ubuntu
+          key: ${{ secrets.SSH_SECRET_KEY }}
+          script: |
+            sudo chown -R www-data:www-data /var/www/dist
+            sudo chmod -R 755 /var/www/dist
+            sudo nginx -t
+            sudo systemctl reload nginx
