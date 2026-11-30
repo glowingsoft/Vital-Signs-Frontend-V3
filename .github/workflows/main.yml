@@ -1,0 +1,139 @@
+
+name: Deploy FE
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+# Server configuration
+# Configure these under GitHub Actions Variables if needed.
+# Production frontend environment is loaded from PRODUCTION_ENV secret.
+env:
+  SERVER_HOST: ${{ vars.SERVER_HOST || '13.50.122.134' }}
+  SERVER_USER: ${{ vars.SERVER_USER || 'ubuntu' }}
+  DEPLOY_DIR: ${{ vars.DEPLOY_DIR || '/var/www/dist' }}
+  TEMP_DIR: /home/ubuntu/dist-new
+  NODE_VERSION: '22.1.0'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+      # 1. Checkout repository
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # 2. Setup Node.js
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      # 3. Display deployment settings
+      - name: Show deployment settings
+        run: |
+          echo "Server: $SERVER_USER@$SERVER_HOST"
+          echo "Deploy directory: $DEPLOY_DIR"
+          echo "Node version: $NODE_VERSION"
+          echo "Frontend domain: app.vitals-signs.com"
+
+      # 4. Create production environment file from GitHub Secret
+      - name: Create production environment file
+        env:
+          PRODUCTION_ENV: ${{ secrets.PRODUCTION_ENV }}
+        run: |
+          if [ -z "$PRODUCTION_ENV" ]; then
+            echo "ERROR: PRODUCTION_ENV secret is missing."
+            exit 1
+          fi
+
+          printf '%s\n' "$PRODUCTION_ENV" > .env.production
+
+          echo "Production environment file created successfully."
+
+      # 5. Install dependencies
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      # 6. Build frontend
+      - name: Build frontend
+        run: npm run build
+        env:
+          ROLLUP_PREFER_JS: 'true'
+
+      # 7. Verify build output
+      - name: Verify build
+        run: |
+          if [ ! -d "dist" ]; then
+            echo "ERROR: Build directory not found."
+            exit 1
+          fi
+
+          if [ -z "$(ls -A dist)" ]; then
+            echo "ERROR: Build directory is empty."
+            exit 1
+          fi
+
+          echo "Frontend build completed successfully."
+          du -sh dist
+
+      # 8. Upload frontend build to EC2 temporary directory
+      - name: Upload frontend build
+        uses: appleboy/scp-action@v0.1.7
+        with:
+          host: ${{ env.SERVER_HOST }}
+          username: ${{ env.SERVER_USER }}
+          key: ${{ secrets.SSH_SECRET_KEY }}
+          source: 'dist/*'
+          target: ${{ env.TEMP_DIR }}
+          strip_components: 1
+          rm: true
+
+      # 9. Deploy frontend and reload Nginx
+      - name: Deploy frontend and reload Nginx
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ env.SERVER_HOST }}
+          username: ${{ env.SERVER_USER }}
+          key: ${{ secrets.SSH_SECRET_KEY }}
+          script_stop: true
+          envs: DEPLOY_DIR,TEMP_DIR
+          script: |
+            set -e
+
+            echo "Starting frontend deployment..."
+
+            # Ensure deployment directory exists
+            sudo mkdir -p "$DEPLOY_DIR"
+
+            # Verify uploaded build
+            if [ ! -d "$TEMP_DIR" ] || [ -z "$(ls -A "$TEMP_DIR")" ]; then
+              echo "ERROR: Temporary build directory is missing or empty."
+              exit 1
+            fi
+
+            # Replace old frontend build
+            sudo rsync -a --delete "$TEMP_DIR/" "$DEPLOY_DIR/"
+
+            # Set permissions
+            sudo chown -R www-data:www-data "$DEPLOY_DIR"
+            sudo chmod -R 755 "$DEPLOY_DIR"
+
+            # Remove temporary build
+            rm -rf "$TEMP_DIR"
+
+            # Validate Nginx configuration
+            sudo nginx -t
+
+            # Reload Nginx
+            sudo systemctl reload nginx
+
+            echo "Frontend deployment completed successfully."
+            echo "Application URL: https://app.vitals-signs.com"

@@ -1,0 +1,41 @@
+import { Box, Skeleton, TableBody, TableCell, TableRow } from '@mui/material';
+
+const SpecialistLoadingSkeleton = () => {
+    return (
+        <TableBody>
+            {Array.from({ length: 10 }).map((_, index) => (
+                <TableRow key={index}>
+                    {/* Sr# */}
+                    <TableCell>
+                        <Skeleton variant="text" width={20} height={20} />
+                    </TableCell>
+
+                    <TableCell >
+                        <Skeleton variant="text" width={120} height={18} />
+                    </TableCell>
+
+                    <TableCell >
+                        <Skeleton variant="text" width={150} height={18} sx={{ mx: "auto" }} />
+                    </TableCell>
+                    
+                    <TableCell align="center">
+                        <Skeleton variant="rounded" width={60} height={23} sx={{ mx: "auto" }} />
+                    </TableCell>
+
+                    <TableCell align="center">
+                        <Skeleton variant="text" width={30} height={18} sx={{ mx: "auto" }} />
+                    </TableCell>
+
+                    {/* Actions */}
+                    <TableCell>
+                        <Box sx={{ display: "flex", gap: 1, justifyContent: "center", alignItems: "center" }}>
+                            <Skeleton variant="circular" width={28} height={28} />
+                        </Box>
+                    </TableCell>
+                </TableRow>
+            ))}
+        </TableBody>
+    )
+}
+
+export default SpecialistLoadingSkeleton;

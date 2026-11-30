@@ -1,0 +1,54 @@
+import Avatar from '@mui/material/Avatar';
+import Box from '@mui/material/Box';
+import ListItemButton from '@mui/material/ListItemButton';
+import Typography from '@mui/material/Typography';
+
+import { SearchNotFound } from 'src/components/search-not-found';
+
+// ----------------------------------------------------------------------
+
+export function ChatNavSearchResults({ query, results, onClickResult }) {
+  const totalResults = results.length;
+
+  const notFound = !totalResults && !!query;
+
+  const renderNotFound = (
+    <SearchNotFound
+      query={query}
+      sx={{
+        p: 3,
+        mx: 'auto',
+        width: `calc(100% - 40px)`,
+        bgcolor: 'background.neutral',
+      }}
+    />
+  );
+
+  const renderResults = (
+    <nav>
+      <Box component="ul">
+        {results.map((result) => (
+          <Box key={result?.otherUser?._id} component="li" sx={{ display: 'flex' }}>
+            <ListItemButton
+              onClick={() => onClickResult(result)}
+              sx={{ gap: 2, py: 1.5, px: 2.5, typography: 'subtitle2' }}
+            >
+              <Avatar alt={result?.otherUser?.name} src={result?.otherUser?.image} />
+              {result?.otherUser?.name}
+            </ListItemButton>
+          </Box>
+        ))}
+      </Box>
+    </nav>
+  );
+
+  return (
+    <>
+      <Typography variant="h6" sx={{ px: 2.5, mb: 2 }}>
+        Contacts ({totalResults})
+      </Typography>
+
+      {notFound ? renderNotFound : renderResults}
+    </>
+  );
+}
